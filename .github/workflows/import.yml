@@ -1,0 +1,36 @@
+name: import-site
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch the live site and rewrite the og URLs
+        run: |
+          set -euo pipefail
+          SRC=https://minawissa.surge.sh
+          DST=https://m-wissa.github.io
+          curl -fsSL -o index.html "$SRC/"
+          sed -i "s|$SRC/|$DST/|g" index.html
+          printf 'User-agent: *\nAllow: /\n' > robots.txt
+          mkdir -p assets cv
+          for f in $(grep -oE 'assets/[A-Za-z0-9._-]+\.(js|css)' index.html | sort -u); do
+            curl -fsSL -o "$f" "$SRC/$f"
+          done
+          JS=$(grep -oE 'assets/[A-Za-z0-9._-]+\.js' index.html | head -1)
+          for f in $(grep -oE '[A-Za-z0-9_-]+\.jpg' "$JS" | sort -u); do
+            curl -fsSL -o "assets/$f" "$SRC/assets/$f"
+          done
+          for f in cv/mina-wissa-cv-ats.pdf cv/mina-wissa-cv-designed.pdf og-card.png; do
+            curl -fsSL -o "$f" "$SRC/$f"
+          done
+      - name: Commit
+        run: |
+          git config user.name "instinct"
+          git config user.email "instinct@users.noreply.github.com"
+          git add -A
+          git commit -m "site: import from minawissa.surge.sh" || true
+          git push
